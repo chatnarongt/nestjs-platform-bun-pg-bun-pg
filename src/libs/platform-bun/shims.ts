@@ -216,6 +216,7 @@ export class BunServer extends EventEmitter {
       const server = Bun.serve({
         port,
         hostname: hostname ?? '0.0.0.0',
+        reusePort: true,
         fetch: (req: Request) => this.dispatch(req),
       })
       this.handle = server
