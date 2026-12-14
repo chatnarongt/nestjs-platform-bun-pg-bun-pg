@@ -200,9 +200,9 @@ export class BunServer extends EventEmitter {
     return this.addressInfo
   }
 
-  listen(port: number, hostname?: string, callback?: () => void): this
-  listen(port: number, callback?: () => void): this
-  listen(port: number, hostnameOrCallback?: string | (() => void), maybeCallback?: () => void) {
+  listen(port: number, hostname?: string, callback?: () => void): Promise<this>
+  listen(port: number, callback?: () => void): Promise<this>
+  async listen(port: number, hostnameOrCallback?: string | (() => void), maybeCallback?: () => void): Promise<this> {
     const hostname = typeof hostnameOrCallback === 'string' ? hostnameOrCallback : undefined
     const callback = typeof hostnameOrCallback === 'function' ? hostnameOrCallback : maybeCallback
 
@@ -213,14 +213,28 @@ export class BunServer extends EventEmitter {
     }
 
     if (typeof Bun !== 'undefined') {
-      const server = Bun.serve({
-        port,
-        hostname: hostname ?? '0.0.0.0',
-        reusePort: true,
-        fetch: (req: Request) => this.dispatch(req),
-      })
-      this.handle = server
-      start({ port: server.port ?? port, family: 'IPv4', address: hostname ?? '0.0.0.0' })
+      const startBunServer = async (): Promise<void> => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        let server: any
+        const { wsRegistry } = await import('./ws-registry.js')
+        server = Bun.serve({
+          port,
+          hostname: hostname ?? '0.0.0.0',
+          reusePort: true,
+          fetch: (req: Request): Response | undefined => {
+            const { pathname } = new URL(req.url, 'http://localhost')
+            if (pathname === wsRegistry.path && req.headers.get('upgrade') === 'websocket') {
+              const upgraded = server.upgrade(req) as boolean
+              if (upgraded) return undefined
+            }
+            return this.dispatch(req) as unknown as Response
+          },
+          websocket: wsRegistry.handler() as never,
+        })
+        this.handle = server
+        start({ port: server.port ?? port, family: 'IPv4', address: hostname ?? '0.0.0.0' })
+      }
+      await startBunServer()
       return this
     }
 

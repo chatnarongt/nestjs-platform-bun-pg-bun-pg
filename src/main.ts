@@ -4,6 +4,7 @@ import { availableParallelism } from 'node:os'
 import { ConfigService } from '@nestjs/config'
 import { NestFactory } from '@nestjs/core'
 import { PlatformBun } from './libs/platform-bun/platform-bun.adapter.js'
+import { BunWsAdapter } from './libs/platform-bun/ws.adapter.js'
 import { AppModule } from './modules/app/index.js'
 
 /** CPU limit visible to this container: cgroup v2 `cpu.max`, forked by WEB_CONCURRENCY. */
@@ -18,6 +19,7 @@ function cpuLimit() {
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, new PlatformBun())
+  app.useWebSocketAdapter(new BunWsAdapter(app))
 
   const configService = app.get(ConfigService)
 
